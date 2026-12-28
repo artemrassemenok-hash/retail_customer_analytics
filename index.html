@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retail Customer Analytics — RFM-пайплайн и сегментация</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --blue: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 24px; line-height: 1.5; }
+    .container { max-width: 1080px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+    h1 { font-size: 24px; font-weight: 700; }
+    .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+    .badge { background: rgba(16, 185, 129, 0.15); color: var(--accent); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid rgba(16, 185, 129, 0.3); text-decoration: none; }
+    .arch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+    .step-num { color: var(--accent); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .step-title { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+    .step-desc { color: var(--muted); font-size: 13px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .tab-btn { background: #0f172a; color: var(--muted); border: 1px solid var(--border); padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; }
+    .tab-btn.active { background: var(--accent); color: #06281e; border-color: var(--accent); }
+    .seg-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: center; }
+    @media (max-width: 780px) { .seg-detail { grid-template-columns: 1fr; } }
+    .metric-box { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 10px; display: flex; justify-content: space-between; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 14px; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Retail Customer Analytics Pipeline (RFM-сегментация)</h1>
+        <div class="sub">Автоматизированный ETL-пайплайн · Стек: Python, Apache Airflow (DAGs), Docker Compose, Pandas</div>
+      </div>
+      <a class="badge" href="https://github.com/artemrassemenok-hash/retail_customer_analytics" target="_blank">GitHub Репозиторий ↗</a>
+    </header>
+
+    <div class="arch-grid">
+      <div class="card">
+        <div class="step-num">Этап 1 · Ingestion</div>
+        <div class="step-title">Сбор транзакций</div>
+        <div class="step-desc">Загрузка и очистка сырых данных о заказах интернет-магазина, фильтрация возвратов и аномалий.</div>
+      </div>
+      <div class="card">
+        <div class="step-num">Этап 2 · Airflow DAG</div>
+        <div class="step-title">Расчёт R · F · M</div>
+        <div class="step-desc">Вычисление давности покупки (Recency), частоты (Frequency) и суммарной выручки (Monetary) по каждому клиенту.</div>
+      </div>
+      <div class="card">
+        <div class="step-num">Этап 3 · Scoring</div>
+        <div class="step-title">Квантильная сегментация</div>
+        <div class="step-desc">Присвоение баллов 1–5 по каждой метрике и объединение покупателей в 5 ключевых бизнес-сегментов.</div>
+      </div>
+      <div class="card">
+        <div class="step-num">Этап 4 · Output</div>
+        <div class="step-title">Витрина rfm_results</div>
+        <div class="step-desc">Выгрузка готовых сегментов и рекомендаций для CRM-маркетинга и персонализированных рассылок.</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:24px;">
+      <h2 style="font-size:18px; margin-bottom:12px;">Интерактивный обзор RFM-сегментов и CRM-стратегий</h2>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="selectSeg('champions', this)">Champions (VIP-ядро)</button>
+        <button class="tab-btn" onclick="selectSeg('loyal', this)">Loyal Customers (Лояльные)</button>
+        <button class="tab-btn" onclick="selectSeg('potential', this)">Potential Loyalists (Растущие)</button>
+        <button class="tab-btn" onclick="selectSeg('atrisk', this)">At Risk (Зона риска)</button>
+        <button class="tab-btn" onclick="selectSeg('hibernating', this)">Hibernating (Спящие)</button>
+      </div>
+
+      <div class="seg-detail">
+        <div>
+          <h3 id="segTitle" style="font-size:20px; margin-bottom:8px; color:#10b981;">Champions (VIP-ядро)</h3>
+          <p id="segDesc" style="color:#cbd5e1; font-size:14px; margin-bottom:14px;">Покупали недавно, покупают регулярно и приносят максимальную выручку магазину. Главный источник маржи.</p>
+          <div style="background:#0f172a; border-left:3px solid #10b981; padding:12px 14px; border-radius:6px; font-size:13px;">
+            <strong>Рекомендуемое действие CRM:</strong> <span id="segAction">Ранний доступ к новинкам, закрытые бонусы и реферальные программы без прямого демпинга скидками.</span>
+          </div>
+        </div>
+        <div>
+          <div class="metric-box"><span>Доля в клиентской базе:</span><strong id="segShare">14%</strong></div>
+          <div class="metric-box"><span>Вклад в общую выручку:</span><strong id="segRev" style="color:#10b981;">41%</strong></div>
+          <div class="metric-box"><span>Профиль RFM-баллов:</span><strong id="segScore">R: 5 · F: 5 · M: 5</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:18px;">Сводная матрица сегментов (выход пайплайна rfm_results)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Сегмент</th>
+            <th>RFM-код</th>
+            <th>Доля базы</th>
+            <th>Доля выручки</th>
+            <th>Приоритет коммуникации</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Champions</strong></td>
+            <td>555, 554, 545</td>
+            <td>14%</td>
+            <td>41%</td>
+            <td><span class="pill" style="background:rgba(16,185,129,0.2); color:#34d399;">Удержание и VIP-сервис</span></td>
+          </tr>
+          <tr>
+            <td><strong>Loyal Customers</strong></td>
+            <td>444, 454, 355</td>
+            <td>22%</td>
+            <td>29%</td>
+            <td><span class="pill" style="background:rgba(56,189,248,0.2); color:#38bdf8;">Апсейл и программа лояльности</span></td>
+          </tr>
+          <tr>
+            <td><strong>Potential Loyalists</strong></td>
+            <td>522, 423, 512</td>
+            <td>19%</td>
+            <td>14%</td>
+            <td><span class="pill" style="background:rgba(168,85,247,0.2); color:#c084fc;">Онбординг и второй заказ</span></td>
+          </tr>
+          <tr>
+            <td><strong>At Risk</strong></td>
+            <td>244, 255, 145</td>
+            <td>18%</td>
+            <td>11%</td>
+            <td><span class="pill" style="background:rgba(245,158,11,0.2); color:#fbbf24;">Срочная реактивация (оффер)</span></td>
+          </tr>
+          <tr>
+            <td><strong>Hibernating</strong></td>
+            <td>111, 112, 121</td>
+            <td>27%</td>
+            <td>5%</td>
+            <td><span class="pill" style="background:rgba(148,163,184,0.2); color:#cbd5e1;">Автоматические триггеры / минимум затрат</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const data = {
+      champions: {
+        title: "Champions (VIP-ядро)",
+        desc: "Покупали недавно, покупают регулярно и приносят максимальную выручку магазину. Главный источник маржи.",
+        action: "Ранний доступ к новинкам, закрытые бонусы и реферальные программы без прямого демпинга скидками.",
+        share: "14%",
+        rev: "41%",
+        score: "R: 5 · F: 5 · M: 5"
+      },
+      loyal: {
+        title: "Loyal Customers (Лояльные)",
+        desc: "Стабильно возвращаются за покупками со средним и высоким чеком. Хорошо реагируют на персональные подборки.",
+        action: "Кросс-продажи сопутствующих категорий и накопительные баллы за регулярность заказов.",
+        share: "22%",
+        rev: "29%",
+        score: "R: 4 · F: 4–5 · M: 4"
+      },
+      potential: {
+        title: "Potential Loyalists (Растущие)",
+        desc: "Недавние покупатели с 1–2 заказами и хорошим чеком — высокий потенциал перехода в ядро.",
+        action: "Персональный промокод на повторный заказ в течение 14 дней для закрепления привычки.",
+        share: "19%",
+        rev: "14%",
+        score: "R: 4–5 · F: 2 · M: 2–3"
+      },
+      atrisk: {
+        title: "At Risk (Зона риска оттока)",
+        desc: "Ранее покупали часто и на крупные суммы, но давно не возвращались — критически важный сегмент для спасения выручки.",
+        action: "Персональное письмо с ограниченным по времени оффером и опросом обратной связи.",
+        share: "18%",
+        rev: "11%",
+        score: "R: 1–2 · F: 4–5 · M: 4–5"
+      },
+      hibernating: {
+        title: "Hibernating (Спящие)",
+        desc: "Разовые давние покупки с низким чеком. Высокая стоимость ручного возврата.",
+        action: "Редкие массовые рассылки в периоды крупных распродаж без выделения индивидуального бюджета.",
+        share: "27%",
+        rev: "5%",
+        score: "R: 1 · F: 1 · M: 1–2"
+      }
+    };
+
+    function selectSeg(key, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const item = data[key];
+      document.getElementById('segTitle').textContent = item.title;
+      document.getElementById('segDesc').textContent = item.desc;
+      document.getElementById('segAction').textContent = item.action;
+      document.getElementById('segShare').textContent = item.share;
+      document.getElementById('segRev').textContent = item.rev;
+      document.getElementById('segScore').textContent = item.score;
+    }
+  </script>
+</body>
+</html>
